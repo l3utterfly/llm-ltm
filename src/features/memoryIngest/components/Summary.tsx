@@ -5,6 +5,7 @@ interface SummaryProps {
   onAgain: () => void;
   onDone: () => void;
   relations: number;
+  reprocessed: number;
 }
 
 export function Summary({
@@ -14,6 +15,7 @@ export function Summary({
   onAgain,
   onDone,
   relations,
+  reprocessed,
 }: SummaryProps) {
   return (
     <div className="summary">
@@ -28,6 +30,12 @@ export function Summary({
           <div className="n">{memories}</div>
           <div className="l">New Memories</div>
         </div>
+        {reprocessed > 0 && (
+          <div className="stat">
+            <div className="n">{reprocessed}</div>
+            <div className="l">Re-processed</div>
+          </div>
+        )}
         <div className="stat">
           <div className="n">{entities}</div>
           <div className="l">New Entities</div>

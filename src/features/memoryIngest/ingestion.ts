@@ -18,6 +18,7 @@ import type { IngestConfig } from "./types";
 
 const SESSION_PAGE_SIZE = 20;
 const HISTORY_PAGE_SIZE = 50;
+const MEMORY_PAGE_SIZE = 50;
 const WINDOW_SIZE = 3;
 const GRAPH_RELATION_SCHEMA: JsonSchema = {
   type: "object",
@@ -139,6 +140,68 @@ export async function getLatestMemoryTimestamp(
   });
 
   return latestMemory?.timestamp ?? 0;
+}
+
+interface LoadMissingSummariesArgs {
+  characterId: string;
+  layla: LaylaSDK;
+  onPage?: (memoriesScanned: number, missingFound: number) => void;
+  signal: AbortSignal;
+}
+
+/**
+ * Page through every saved memory for the character (newest first) until the
+ * host returns no more, collecting memories whose summary is null or blank.
+ */
+export async function loadMemoriesMissingSummaries({
+  characterId,
+  layla,
+  onPage,
+  signal,
+}: LoadMissingSummariesArgs): Promise<LaylaMemory[]> {
+  const missing: LaylaMemory[] = [];
+  const seenIds = new Set<number>();
+  let offset = 0;
+  let scanned = 0;
+
+  while (true) {
+    const page = await layla.memories.list(
+      characterId,
+      offset,
+      MEMORY_PAGE_SIZE,
+      { signal },
+    );
+
+    if (page.length === 0) break;
+
+    let newInPage = 0;
+    for (const memory of page) {
+      if (seenIds.has(memory.id)) continue;
+      seenIds.add(memory.id);
+      newInPage += 1;
+      scanned += 1;
+
+      if (!memory.summary?.trim() && memory.rawText?.trim()) {
+        missing.push(memory);
+      }
+    }
+
+    onPage?.(scanned, missing.length);
+    // Guard against a host that ignores the offset and keeps repeating a page.
+    if (newInPage === 0) break;
+    offset += page.length;
+  }
+
+  return missing;
+}
+
+export function memoryToTranscriptWindow(memory: LaylaMemory): TranscriptWindow {
+  return {
+    rawText: memory.rawText,
+    timestamp: memory.timestamp,
+    sessionId: memory.session_id,
+    messageCount: 0,
+  };
 }
 
 export async function loadNewTranscripts({

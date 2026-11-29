@@ -27,13 +27,17 @@ export interface IngestionLlmCall {
   saveDurationMs?: number;
 }
 
+export type MemoryIngestionSource = "new" | "reprocess";
+
 export interface MemoryIngestionDetail {
   id: string;
+  source: MemoryIngestionSource;
   memoryNumber: number;
   sessionId: string;
   sourceTimestamp: number;
   rawConversation: string;
-  messageCount: number;
+  /** Null when re-processing a saved memory whose message count is unknown. */
+  messageCount: number | null;
   inputCharacters: number;
   engineName: string;
   status: MemoryIngestionStatus;
@@ -56,6 +60,9 @@ export interface IngestSourceDetails {
   sessionsRead: number;
   messagesRead: number;
   engineName: string;
+  reprocessMissingSummaries: boolean;
+  memoriesScanned: number;
+  missingSummariesFound: number;
 }
 
 export interface PlacedNode extends DemoEntity {
@@ -72,6 +79,7 @@ export interface IngestStats {
   entities: number;
   memories: number;
   relations: number;
+  reprocessed: number;
 }
 
 export interface Particle {

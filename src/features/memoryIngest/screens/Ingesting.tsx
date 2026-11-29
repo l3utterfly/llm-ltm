@@ -13,6 +13,7 @@ interface IngestingProps {
   onDone: () => void;
   onExit: () => void;
   portrait: string;
+  reprocessMissingSummaries: boolean;
 }
 
 export function Ingesting({
@@ -22,6 +23,7 @@ export function Ingesting({
   onDone,
   onExit,
   portrait,
+  reprocessMissingSummaries,
 }: IngestingProps) {
   const {
     abort,
@@ -37,7 +39,12 @@ export function Ingesting({
     sourceDetails,
     stageRef,
     stats,
-  } = useIngestAnimation({ character, config, layla });
+  } = useIngestAnimation({
+    character,
+    config,
+    layla,
+    reprocessMissingSummaries,
+  });
   const pct = Math.round(overall * 100);
   const radius = 64;
   const circumference = 2 * Math.PI * radius;
@@ -191,6 +198,7 @@ export function Ingesting({
           onAgain={onExit}
           onDone={onDone}
           relations={stats.relations}
+          reprocessed={stats.reprocessed}
         />
       )}
 

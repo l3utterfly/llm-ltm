@@ -12,6 +12,9 @@ export function useIngestFlow(layla: LaylaSDK) {
     useState<LaylaCharacter | null>(null);
   const [config, setConfig] = useState<IngestConfig>(DEFAULT_CONFIG);
   const [configError, setConfigError] = useState<string | null>(null);
+  // One-shot run option: intentionally not part of the saved per-character config.
+  const [reprocessMissingSummaries, setReprocessMissingSummaries] =
+    useState(false);
   const [configSaveState, setConfigSaveState] =
     useState<ConfigSaveState>("idle");
   const lastAttemptedConfigRef = useRef<string | null>(null);
@@ -72,6 +75,7 @@ export function useIngestFlow(layla: LaylaSDK) {
     saveGenerationRef.current += 1;
     setSelectedCharacter(character);
     setConfig(DEFAULT_CONFIG);
+    setReprocessMissingSummaries(false);
     lastAttemptedConfigRef.current = null;
     lastSavedConfigRef.current = JSON.stringify(DEFAULT_CONFIG);
     setConfigError(null);
@@ -132,6 +136,7 @@ export function useIngestFlow(layla: LaylaSDK) {
       return;
     }
 
+    setReprocessMissingSummaries(false);
     setScreen("settings");
   }, [selectedCharacter]);
 
@@ -188,9 +193,11 @@ export function useIngestFlow(layla: LaylaSDK) {
     configSaveState,
     finishIngesting,
     openSettings,
+    reprocessMissingSummaries,
     screen,
     selectedCharacter,
     setConfig,
+    setReprocessMissingSummaries,
     startIngesting,
   };
 }

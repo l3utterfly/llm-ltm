@@ -98,12 +98,17 @@ function MemoryIngestionCard({
           <span className="ingestion-card-kicker">
             <span className={`status-pulse ${item.status}`} />
             {STATUS_LABEL[item.status]}
+            {item.source === "reprocess" && (
+              <span className="source-tag">Re-processed</span>
+            )}
           </span>
           <strong id={`${item.id}-title`}>
             Memory from {formatTimestamp(item.sourceTimestamp)}
           </strong>
           <span>
-            {item.messageCount} {item.messageCount === 1 ? "message" : "messages"}
+            {item.messageCount === null
+              ? `Saved memory #${item.memoryId}`
+              : `${item.messageCount} ${item.messageCount === 1 ? "message" : "messages"}`}
             {item.summaryCall?.response
               ? ` · ${item.summaryCall.response}`
               : " · Reading the conversation window…"}
@@ -168,7 +173,11 @@ function MemoryIngestionCard({
               <span className="section-icon source">01</span>
               <span>
                 <strong>Raw conversation</strong>
-                <small>Exact source window used to create this memory</small>
+                <small>
+                  {item.source === "reprocess"
+                    ? "Raw text stored on the saved memory being re-processed"
+                    : "Exact source window used to create this memory"}
+                </small>
               </span>
               <span className="section-count">{item.inputCharacters} chars</span>
             </summary>
@@ -299,7 +308,8 @@ function MemoryIngestionCard({
               <div><span>Inference engine</span><strong>{item.engineName}</strong></div>
               <div><span>Session ID</span><strong>{item.sessionId}</strong></div>
               <div><span>Memory ID</span><strong>{item.memoryId ?? "Pending"}</strong></div>
-              <div><span>Source messages</span><strong>{item.messageCount}</strong></div>
+              <div><span>Source</span><strong>{item.source === "reprocess" ? "Re-processed saved memory" : "New conversation window"}</strong></div>
+              <div><span>Source messages</span><strong>{item.messageCount ?? "—"}</strong></div>
               <div><span>Input size</span><strong>{item.inputCharacters} chars</strong></div>
               <div><span>Output size</span><strong>{outputCharacters} chars</strong></div>
               <div><span>Started</span><strong>{formatTimestamp(item.startedAt)}</strong></div>
@@ -359,8 +369,12 @@ export function IngestionHistory({
             <strong>{finished ? "Everything is up to date" : "Reading conversations"}</strong>
             <p>
               {finished
-                ? "No new conversation messages were found after the latest saved memory."
-                : "Finding new messages and preparing conversation windows for the models."}
+                ? sourceDetails.reprocessMissingSummaries
+                  ? "No new conversation messages were found, and every saved memory already has a summary."
+                  : "No new conversation messages were found after the latest saved memory."
+                : sourceDetails.reprocessMissingSummaries
+                  ? "Finding new messages, then scanning all saved memories for missing summaries."
+                  : "Finding new messages and preparing conversation windows for the models."}
             </p>
           </div>
           <dl>
@@ -371,6 +385,12 @@ export function IngestionHistory({
               <dt>Memory cutoff</dt>
               <dd>{sourceDetails.cutoffTimestamp ? formatTimestamp(sourceDetails.cutoffTimestamp) : "First ingestion"}</dd>
             </div>
+            {sourceDetails.reprocessMissingSummaries && (
+              <>
+                <div><dt>Memories scanned</dt><dd>{sourceDetails.memoriesScanned}</dd></div>
+                <div><dt>Missing summaries</dt><dd>{sourceDetails.missingSummariesFound}</dd></div>
+              </>
+            )}
           </dl>
         </div>
       ) : (

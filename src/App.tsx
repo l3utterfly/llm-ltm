@@ -38,7 +38,9 @@ export default function App() {
           onBack={flow.backToPicker}
           onStart={flow.startIngesting}
           portrait={portrait}
+          reprocessMissingSummaries={flow.reprocessMissingSummaries}
           setConfig={flow.setConfig}
+          setReprocessMissingSummaries={flow.setReprocessMissingSummaries}
         />
       )}
 
@@ -50,6 +52,7 @@ export default function App() {
           onDone={flow.finishIngesting}
           onExit={flow.backToSettings}
           portrait={portrait}
+          reprocessMissingSummaries={flow.reprocessMissingSummaries}
         />
       )}
     </div>

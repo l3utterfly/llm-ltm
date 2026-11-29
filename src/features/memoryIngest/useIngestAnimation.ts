@@ -11,9 +11,12 @@ import {
   generateKnowledgeGraph,
   getLatestMemoryTimestamp,
   type IngestedMemoryDraft,
+  loadMemoriesMissingSummaries,
   loadNewTranscripts,
   makeMemoryDraft,
+  memoryToTranscriptWindow,
   summarizeWindow,
+  type TranscriptWindow,
 } from "./ingestion";
 import { sleep } from "./layla";
 import { loadPromptTemplateValues } from "./promptTemplates";
@@ -32,6 +35,13 @@ interface UseIngestAnimationArgs {
   character: LaylaCharacter;
   config: IngestConfig;
   layla: LaylaSDK;
+  reprocessMissingSummaries: boolean;
+}
+
+interface IngestWorkItem {
+  window: TranscriptWindow;
+  /** Set when re-processing a saved memory that is missing its summary. */
+  existingMemory: LaylaMemory | null;
 }
 
 function memoryPayload(memory: IngestedMemoryDraft): LaylaMemory {
@@ -50,6 +60,7 @@ export function useIngestAnimation({
   character,
   config,
   layla,
+  reprocessMissingSummaries,
 }: UseIngestAnimationArgs) {
   const stageRef = useRef<HTMLDivElement>(null);
   const dimsRef = useRef({ w: 320, h: 360 });
@@ -68,6 +79,9 @@ export function useIngestAnimation({
     sessionsRead: 0,
     messagesRead: 0,
     engineName: "Layla default",
+    reprocessMissingSummaries,
+    memoriesScanned: 0,
+    missingSummariesFound: 0,
   });
   const [error, setError] = useState<string | null>(null);
   const [nodes, setNodes] = useState<PlacedNode[]>([]);
@@ -77,6 +91,7 @@ export function useIngestAnimation({
     entities: 0,
     memories: 0,
     relations: 0,
+    reprocessed: 0,
   });
   const [finished, setFinished] = useState(false);
 
@@ -229,9 +244,34 @@ export function useIngestAnimation({
           signal,
         });
 
-        const windows = buildTranscriptWindows(transcripts, character);
+        const workItems: IngestWorkItem[] = buildTranscriptWindows(
+          transcripts,
+          character,
+        ).map((window) => ({ window, existingMemory: null }));
 
-        if (windows.length === 0) {
+        if (reprocessMissingSummaries) {
+          const missingMemories = await loadMemoriesMissingSummaries({
+            characterId: character.id,
+            layla,
+            onPage: (memoriesScanned, missingSummariesFound) => {
+              setSourceDetails((current) => ({
+                ...current,
+                memoriesScanned,
+                missingSummariesFound,
+              }));
+            },
+            signal,
+          });
+
+          for (const memory of missingMemories) {
+            workItems.push({
+              window: memoryToTranscriptWindow(memory),
+              existingMemory: memory,
+            });
+          }
+        }
+
+        if (workItems.length === 0) {
           setWeightedProgress(0, 1);
           setWeightedProgress(1, 1);
           setWeightedProgress(2, 1);
@@ -253,21 +293,27 @@ export function useIngestAnimation({
         const memoryDrafts: IngestedMemoryDraft[] = [];
         const detailIds: string[] = [];
         const activeDurations: number[] = [];
+        let newMemoryCount = 0;
+        let reprocessedCount = 0;
 
-        for (let i = 0; i < windows.length; i += 1) {
-          const window = windows[i];
-          const detailId = `${window.sessionId}:${window.timestamp}:${i}`;
+        for (let i = 0; i < workItems.length; i += 1) {
+          const { window, existingMemory } = workItems[i];
+          const detailId = existingMemory
+            ? `memory:${existingMemory.id}:${i}`
+            : `${window.sessionId}:${window.timestamp}:${i}`;
           detailIds.push(detailId);
           activeDetailIdRef.current = detailId;
           processingStartRef.current.set(detailId, performance.now());
           setIngestions((current) => [
             {
               id: detailId,
+              source: existingMemory ? "reprocess" : "new",
               memoryNumber: i + 1,
+              memoryId: existingMemory?.id,
               sessionId: window.sessionId,
               sourceTimestamp: window.timestamp,
               rawConversation: window.rawText,
-              messageCount: window.messageCount,
+              messageCount: existingMemory ? null : window.messageCount,
               inputCharacters: window.rawText.length,
               engineName,
               status: "summarizing",
@@ -296,14 +342,20 @@ export function useIngestAnimation({
             },
           });
 
-          const draft = makeMemoryDraft(
-            character.id,
-            window.sessionId,
-            window,
-            summaryResult.response,
-            null,
-            [],
-          );
+          const draft: IngestedMemoryDraft = existingMemory
+            ? {
+                ...existingMemory,
+                summary: summaryResult.response,
+                graphTriples: [],
+              }
+            : makeMemoryDraft(
+                character.id,
+                window.sessionId,
+                window,
+                summaryResult.response,
+                null,
+                [],
+              );
           const summarySaveStarted = performance.now();
           const [savedMemory] = await layla.memories.createOrUpdate(
             [memoryPayload(draft)],
@@ -331,12 +383,15 @@ export function useIngestAnimation({
             ...savedMemory,
             graphTriples: [],
           });
+          if (existingMemory) reprocessedCount += 1;
+          else newMemoryCount += 1;
           setStats((current) => ({
             ...current,
-            memories: memoryDrafts.length,
+            memories: newMemoryCount,
+            reprocessed: reprocessedCount,
           }));
 
-          setWeightedProgress(1, (i + 1) / windows.length);
+          setWeightedProgress(1, (i + 1) / workItems.length);
           await sleep(160, signal);
         }
 
@@ -487,15 +542,17 @@ export function useIngestAnimation({
           await revealGraph(graph.display.entities, graph.display.relations, i);
           setStats({
             entities: entitiesById.size,
-            memories: memoryDrafts.length,
+            memories: newMemoryCount,
             relations: relationsByKey.size,
+            reprocessed: reprocessedCount,
           });
         }
 
         setStats({
           entities: entitiesById.size,
-          memories: memoryDrafts.length,
+          memories: newMemoryCount,
           relations: relationsByKey.size,
+          reprocessed: reprocessedCount,
         });
         setWeightedProgress(2, 1);
         setPhase(3);
@@ -534,6 +591,7 @@ export function useIngestAnimation({
     finishIngestion,
     layla,
     placeNode,
+    reprocessMissingSummaries,
     setWeightedProgress,
     spawnParticles,
     updateIngestion,

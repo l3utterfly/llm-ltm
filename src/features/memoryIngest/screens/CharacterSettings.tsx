@@ -15,7 +15,9 @@ interface CharacterSettingsProps {
   onBack: () => void;
   onStart: () => void;
   portrait: string;
+  reprocessMissingSummaries: boolean;
   setConfig: Dispatch<SetStateAction<IngestConfig>>;
+  setReprocessMissingSummaries: (value: boolean) => void;
 }
 
 export function CharacterSettings({
@@ -27,7 +29,9 @@ export function CharacterSettings({
   onBack,
   onStart,
   portrait,
+  reprocessMissingSummaries,
   setConfig,
+  setReprocessMissingSummaries,
 }: CharacterSettingsProps) {
   const [inferenceEngines, setInferenceEngines] = useState<string[]>([]);
   const [inferenceEnginesError, setInferenceEnginesError] = useState<
@@ -251,6 +255,25 @@ export function CharacterSettings({
       </details>
 
       <div className="cta-bar">
+        <label className="run-toggle">
+          <span className="run-toggle-text">
+            <strong>Re-process all missing summaries</strong>
+            <small>
+              Also scan every saved memory and summarise any that have no
+              summary. Applies to this run only.
+            </small>
+          </span>
+          <input
+            checked={reprocessMissingSummaries}
+            className="switch"
+            disabled={isLoadingConfig}
+            onChange={(event) =>
+              setReprocessMissingSummaries(event.target.checked)
+            }
+            role="switch"
+            type="checkbox"
+          />
+        </label>
         <button
           className="btn btn-primary"
           disabled={isLoadingConfig}
